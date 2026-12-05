@@ -124,6 +124,32 @@ PanelPlacement import_placement(int gap_x, int gap_y,
                                 const std::vector<MonitorRect>& monitors,
                                 const std::string& fallback_output = "");
 
+// Merge the .conf's current gap values with the stored UCCC record.
+//
+// The .conf is the source of truth for position: its gap_x/gap_y are read on
+// every call so a hand edit (or a theme that rewrites them) is reflected in the
+// Gaps/Placement tabs, and so Apply writes the number on screen instead of a
+// stale copy from app_config.json that would clobber the edit. The stored record
+// only contributes what the .conf cannot hold: the output to inject and whether
+// to inject it at all (launch_env).
+//
+//   has_stored / stored  the app_config.json record, if UCCC has one yet
+//   have_conf_gaps       whether gap_x/gap_y could be read from the .conf
+//   gap_x/gap_y          as read from the .conf
+//   conf_output          the .conf's wayland_output, or "" when absent
+//   wayland/monitors/fallback_output
+//                        as for import_placement()
+//
+// With usable conf gaps the conf's position wins and launch_env is carried over
+// from the stored record (defaulting to true for a first-time panel). With no
+// usable conf gaps the stored record is returned unchanged, and with neither the
+// placement is left default-constructed.
+PanelPlacement merge_placement(bool has_stored, const PanelPlacement& stored,
+                               bool have_conf_gaps, int gap_x, int gap_y,
+                               const std::string& conf_output, bool wayland,
+                               const std::vector<MonitorRect>& monitors,
+                               const std::string& fallback_output = "");
+
 // Move a placement onto `target` while keeping its offset inside `current`
 // (the monitor it sits on now), clamped so it is guaranteed to land within
 // the new one. `current` may be nullptr, which places it at the target's

@@ -149,6 +149,32 @@ PanelPlacement import_placement(int gap_x, int gap_y,
     return p;
 }
 
+PanelPlacement merge_placement(bool has_stored, const PanelPlacement& stored,
+                               bool have_conf_gaps, int gap_x, int gap_y,
+                               const std::string& conf_output, bool wayland,
+                               const std::vector<MonitorRect>& monitors,
+                               const std::string& fallback_output) {
+    if (have_conf_gaps) {
+        // The conf's output is what conky itself reads, so it wins; fall back
+        // to the stored output only for panels whose conf predates
+        // wayland_output.
+        const std::string output =
+            !conf_output.empty() ? conf_output : stored.output;
+        PanelPlacement p =
+            import_placement(gap_x, gap_y, output, wayland, monitors,
+                             fallback_output);
+        // launch_env is UCCC-only state with no .conf field, so keep whatever
+        // the user last chose (true for a panel UCCC has never tracked).
+        p.launch_env = has_stored ? stored.launch_env : true;
+        return p;
+    }
+
+    // No usable gap fields in the .conf: the stored record is all we have.
+    if (has_stored) return stored;
+
+    return PanelPlacement{};
+}
+
 PanelPlacement retarget(const PanelPlacement& placement,
                         const MonitorRect* current,
                         const MonitorRect& target) {

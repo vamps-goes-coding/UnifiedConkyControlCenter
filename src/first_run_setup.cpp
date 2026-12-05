@@ -295,7 +295,7 @@ void FirstRunSetup::markSetupComplete() {
 namespace {
 
 // Minimal but real Conky config: valid against current Conky (tested against
-// 1.25) and deliberately free of system-specific variables (no fixed network
+// 1.27) and deliberately free of system-specific variables (no fixed network
 // interface, no acpi sensor) so it renders on any machine.
 constexpr const char* kSamplePanel = R"UCCC(-- Sample panel created by Unified Conky Control Center.
 -- Edit it from the app's Editor tab, or open it in your own editor.

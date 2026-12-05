@@ -640,6 +640,55 @@ static void test_import_placement() {
     CHECK_EQ(blind.output, std::string("HDMI-A-1"));
 }
 
+static void test_merge_placement() {
+    const auto m = demo_layout();
+
+    // First open, no stored record: the conf's gaps are lifted verbatim (X11).
+    const PanelPlacement fresh =
+        merge_placement(false, PanelPlacement{}, true, 100, 200, "DP-1", false, m);
+    CHECK_EQ(fresh.x, 100);
+    CHECK_EQ(fresh.y, 200);
+    CHECK_EQ(fresh.output, std::string("DP-1"));
+    CHECK(fresh.launch_env);  // default for a panel UCCC has never tracked
+
+    // The regression this guards: a stored record must NOT shadow the .conf.
+    // The panel was once moved to (4100,730) but the .conf now says (100,200);
+    // the conf wins so the Gaps tab shows what the file actually holds.
+    PanelPlacement stale;
+    stale.output = "HDMI-A-1";
+    stale.x = 4100;
+    stale.y = 730;
+    stale.launch_env = false;
+    const PanelPlacement merged =
+        merge_placement(true, stale, true, 100, 200, "DP-1", false, m);
+    CHECK_EQ(merged.x, 100);
+    CHECK_EQ(merged.y, 200);
+    CHECK_EQ(merged.output, std::string("DP-1"));
+    CHECK(!merged.launch_env);  // UCCC-only state survives the merge
+
+    // Wayland: conf margins are output-relative and lift to desktop coords.
+    const PanelPlacement wl =
+        merge_placement(true, stale, true, 1540, 370, "HDMI-A-1", true, m);
+    CHECK_EQ(wl.x, 4100);
+    CHECK_EQ(wl.y, 730);
+    CHECK_EQ(wl.output, std::string("HDMI-A-1"));
+
+    // No usable conf gaps: fall back to the stored record untouched.
+    const PanelPlacement fallback =
+        merge_placement(true, stale, false, 0, 0, "", false, m);
+    CHECK_EQ(fallback.x, 4100);
+    CHECK_EQ(fallback.y, 730);
+    CHECK_EQ(fallback.output, std::string("HDMI-A-1"));
+    CHECK(!fallback.launch_env);
+
+    // Neither conf gaps nor a stored record: a default placement, never a throw.
+    const PanelPlacement empty =
+        merge_placement(false, PanelPlacement{}, false, 0, 0, "", false, m);
+    CHECK_EQ(empty.x, 0);
+    CHECK_EQ(empty.y, 0);
+    CHECK(empty.output.empty());
+}
+
 static void test_retarget() {
     const auto m = demo_layout();
     const MonitorRect& dp = *monitor_by_name(m, "DP-1");
@@ -776,6 +825,7 @@ int main() {
     RUN(test_relative_desktop_conversion());
     RUN(test_resolve_output_point());
     RUN(test_import_placement());
+    RUN(test_merge_placement());
     RUN(test_retarget());
 
     std::printf("\nConfigManager:\n");

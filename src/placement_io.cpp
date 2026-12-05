@@ -27,29 +27,34 @@ bool is_wayland() {
 PanelPlacement effective_placement(const std::string& panel, const fs::path& conf) {
     auto& config = ConfigManager::instance();
 
-    // The stored record is the source of truth once UCCC has one.
-    if (config.has_placement(panel)) {
-        return config.get_placement(panel);
-    }
+    // The stored record carries what the .conf cannot: the output to inject and
+    // whether to inject it (launch_env). Position itself is taken from the .conf
+    // below, so this is metadata only.
+    const bool has_stored = config.has_placement(panel);
+    const PanelPlacement stored = has_stored ? config.get_placement(panel)
+                                             : PanelPlacement{};
 
-    // First open: lift what the .conf already says into desktop coordinates.
-    // Deliberately not persisted - the .conf keeps being the truth until the
-    // user actually moves the panel, so an external edit stays visible.
+    // The .conf is the source of truth for position. Read its gap values on
+    // every call so an external edit (or a theme that rewrites them) shows up in
+    // the Gaps/Placement tabs, and so Apply writes the number on screen rather
+    // than a stale copy from app_config.json that would clobber the edit.
     int gap_x = 0;
     int gap_y = 0;
     std::string output;
+    bool have_conf_gaps = false;
     try {
         gap_x = ConfigParser::get_gap_x(conf);
         gap_y = ConfigParser::get_gap_y(conf);
         output = ConfigParser::get_wayland_output(conf);
+        have_conf_gaps = true;
     } catch (const std::exception& e) {
         std::cerr << "WARNING: could not read placement for panel '" << panel
                   << "': " << e.what() << std::endl;
-        return PanelPlacement{};
     }
 
-    return import_placement(gap_x, gap_y, output, is_wayland(),
-                            Screens::monitors(), ambient_output());
+    return merge_placement(has_stored, stored, have_conf_gaps, gap_x, gap_y,
+                           output, is_wayland(), Screens::monitors(),
+                           ambient_output());
 }
 
 bool save_placement(const std::string& panel, const fs::path& conf,

@@ -10,6 +10,7 @@ ConkySyntaxHighlighter::ConkySyntaxHighlighter(QTextDocument* parent)
     QStringList keywordPatterns = {
         "\\bown_window\\b", "\\bown_window_type\\b", "\\bown_window_class\\b",
         "\\bown_window_transparent\\b", "\\bown_window_colour\\b",
+        "\\bown_window_color\\b",
         "\\bown_window_argb_visual\\b", "\\bown_window_argb_value\\b",
         "\\bown_window_hints\\b", "\\bbackground\\b", "\\bupdate_interval\\b",
         "\\btotal_run_times\\b", "\\bminimum_size\\b", "\\bmaximum_width\\b",
