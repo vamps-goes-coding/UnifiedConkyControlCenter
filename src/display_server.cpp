@@ -4,6 +4,8 @@
 
 #include <cstdlib>
 #include <cctype>
+#include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <algorithm>
@@ -225,4 +227,27 @@ bool DisplayServer::is_process_running(const std::string& process_name) {
 #endif
     
     return false;
+}
+
+bool DisplayServer::conky_supports_wayland() {
+    static bool cached = false;
+    static bool result = false;
+    if (cached) return result;
+
+    cached = true;
+
+    // `conky --doctor` prints build.wayland=available when the Wayland backend
+    // is compiled in. Parse it instead of guessing from the session type.
+    FILE* pipe = popen("conky --doctor 2>/dev/null", "r");
+    if (!pipe) return false;
+
+    char buffer[256];
+    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+        if (std::strstr(buffer, "build.wayland=available") != nullptr) {
+            result = true;
+            break;
+        }
+    }
+    pclose(pipe);
+    return result;
 }

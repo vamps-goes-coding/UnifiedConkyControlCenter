@@ -241,6 +241,12 @@ std::string ConfigManager::get_active_display_server_key() const {
     // (safe fallback), while the UI surfaces "unknown" to the user.
     DisplayServerType type = DisplayServer::get_type();
     if (type == DisplayServerType::Wayland) {
+        // conky must have a Wayland backend to use wayland configs. If the
+        // installed conky was built without Wayland support, fall back to
+        // X11 config so panels launch via XWayland instead of failing.
+        if (!DisplayServer::conky_supports_wayland()) {
+            return "x11";
+        }
         return "wayland";
     } else if (type == DisplayServerType::X11) {
         return "x11";

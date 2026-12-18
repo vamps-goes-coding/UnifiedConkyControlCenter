@@ -52,4 +52,9 @@ private:
 
     // Check if process is running
     static bool is_process_running(const std::string& process_name);
+
+public:
+    // Check if the installed conky binary was built with Wayland backend support.
+    // Parses `conky --doctor` output; cached after first call.
+    static bool conky_supports_wayland();
 };
