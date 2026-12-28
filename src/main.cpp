@@ -43,6 +43,43 @@ public:
         utils = std::make_unique<Utils>();
     }
 
+    void restartPanelsSynchronously(const std::vector<std::string>& panels) {
+        if (panels.empty()) return;
+        for (const auto& p : panels) {
+            try { conkyManager->stop_panel(p); } catch (...) {}
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        for (const auto& p : panels) {
+            try {
+                conkyManager->start_panel(p);
+            } catch (const std::exception& e) {
+                std::cout << "Warning: failed to restart " << p << ": " << e.what() << std::endl;
+            }
+        }
+    }
+
+    void startAllPanelsSynchronously() {
+        for (const auto& p : utils->discover_panels()) {
+            try { conkyManager->start_panel(p); } catch (...) {}
+        }
+    }
+
+    std::vector<std::string> runningPanels() {
+        auto running = conkyManager->get_running_configs(false);
+        std::vector<std::string> result;
+        for (const auto& p : utils->discover_panels()) {
+            fs::path cfg = utils->get_conky_config_path(p);
+            for (const auto& r : running) {
+                fs::path rp(r);
+                if (fs::absolute(rp) == fs::absolute(cfg) || rp.filename() == cfg.filename()) {
+                    result.push_back(p);
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
     void run() {
         std::cout << AppInfo::kDisplayName() << " — CLI" << std::endl;
         std::cout << "=================================" << std::endl;
@@ -133,7 +170,7 @@ private:
             std::cin >> categoryKey;
             
 if (themeManager->apply_theme_to_panel(themeName, categoryKey, "all-media")) {
-    Utils::signal_all_conky_instances();
+    restartPanelsSynchronously({"all-media"});
     std::cout << "Theme applied successfully!" << std::endl;
 } else {
     std::cout << "Failed to apply theme." << std::endl;
@@ -220,7 +257,7 @@ if (themeManager->apply_theme_to_panel(themeName, categoryKey, "all-media")) {
         
         switch (choice) {
             case 1:
-                conkyManager->start_all_panels();
+                startAllPanelsSynchronously();
                 std::cout << "Starting all panels..." << std::endl;
                 break;
             case 2:
@@ -228,7 +265,7 @@ if (themeManager->apply_theme_to_panel(themeName, categoryKey, "all-media")) {
                 std::cout << "Stopping all panels..." << std::endl;
                 break;
             case 3:
-                conkyManager->restart_active_panels();
+                restartPanelsSynchronously(runningPanels());
                 std::cout << "Restarting active panels..." << std::endl;
                 break;
             default:

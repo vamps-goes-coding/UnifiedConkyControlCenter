@@ -1081,6 +1081,14 @@ void UIManager::refresh_panel_status(QTableWidget* /*deprecated_table*/, QGridLa
                 is_running = true;
                 break;
             }
+            // Also match by panel name so panels started under a different
+            // display server (different path prefix) still show as running.
+            std::string running_panel_name =
+                Utils::extract_panel_name_from_path(fs::path(abs_running));
+            if (running_panel_name == panel) {
+                is_running = true;
+                break;
+            }
         }
         
         if (is_running) running_count++;

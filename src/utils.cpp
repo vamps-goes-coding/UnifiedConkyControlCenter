@@ -105,6 +105,32 @@ fs::path Utils::get_conky_config_path(const std::string& panel_name) {
     return root / (config.get_active_config_prefix() + panel_name + config.get_active_config_extension());
 }
 
+std::string Utils::extract_panel_name_from_path(const fs::path& config_path) {
+    const auto& config = ConfigManager::instance();
+    std::string stem = config_path.stem().string();
+
+    // Try the active prefix first
+    std::string active_prefix = config.get_active_config_prefix();
+    if (!active_prefix.empty() &&
+        stem.compare(0, active_prefix.size(), active_prefix) == 0) {
+        return stem.substr(active_prefix.size());
+    }
+
+    // Try all known prefixes from all display servers (handles cross-server
+    // matching: a panel started under X11 shows as running under Wayland).
+    for (const auto& key : config.get_display_server_keys()) {
+        const auto& dsc = config.get_display_server_config(key);
+        std::string prefix = dsc.config_prefix;
+        if (!prefix.empty() &&
+            stem.compare(0, prefix.size(), prefix) == 0) {
+            return stem.substr(prefix.size());
+        }
+    }
+
+    // No prefix matched — return the stem as-is
+    return stem;
+}
+
 bool Utils::file_exists(const fs::path& path) {
     return fs::exists(path);
 }

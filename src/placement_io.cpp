@@ -57,6 +57,21 @@ PanelPlacement effective_placement(const std::string& panel, const fs::path& con
                            ambient_output());
 }
 
+PanelPlacement effective_placement_with_default(const std::string& panel,
+                                                const fs::path& conf,
+                                                const std::string& default_output) {
+    PanelPlacement placement = effective_placement(panel, conf);
+    // Wayland: fall back to the given default output when neither the .conf
+    // (wayland_output) nor a stored placement names one. This build of conky
+    // ignores wayland_output, so -X on the command line is what actually
+    // targets the output; without a default here, panels would launch on the
+    // compositor's primary output instead of the user's intended HDMI.
+    if (is_wayland() && placement.output.empty()) {
+        placement.output = default_output;
+    }
+    return placement;
+}
+
 bool save_placement(const std::string& panel, const fs::path& conf,
                     const PanelPlacement& placement) {
     auto& config = ConfigManager::instance();

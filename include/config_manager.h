@@ -191,6 +191,9 @@ public:
 
     // Get or create the DisplayServerConfig entry for a given server key.
     DisplayServerConfig& get_display_server_config(const std::string& key);
+    
+    // Const accessor for read-only iteration over display server configs.
+    const DisplayServerConfig& get_display_server_config(const std::string& key) const;
 
     // Setters for first-run setup
     void set_conky_config_path(const std::string& path);

@@ -325,6 +325,17 @@ DisplayServerConfig& ConfigManager::get_display_server_config(const std::string&
     return paths_config_.display_servers[key];  // inserts default-constructed entry
 }
 
+const DisplayServerConfig& ConfigManager::get_display_server_config(const std::string& key) const {
+    auto it = paths_config_.display_servers.find(key);
+    if (it != paths_config_.display_servers.end()) {
+        return it->second;
+    }
+    // No entry exists — return a static default-constructed instance rather
+    // than inserting into the map (which would violate const-correctness).
+    static const DisplayServerConfig kDefault;
+    return kDefault;
+}
+
 fs::path ConfigManager::find_config_file() const {
     // Search order:
     // 1. Environment variable

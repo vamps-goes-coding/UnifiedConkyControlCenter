@@ -241,16 +241,18 @@ bool ConkyManager::start_panel(const std::string& panel_name, bool skip_check) {
     }
     args << "-c" << q_config_path;
 
-    // Per-panel output selection. The .conf's wayland_output is the primary
-    // channel - it wins over everything in conky, and it survives any start
-    // that happens outside UCCC (KDE autostart, a shell). The environment
-    // variable is the fallback for builds that only read the variable, and is
-    // inert when the key is present. Left inherited untouched when the panel
-    // opts out of injection, so the toggle means "UCCC does not manage this".
+    // Per-panel output selection. On Wayland, the -X flag is the only channel
+    // this conky build honours for layer-shell output targeting (wayland_output
+    // in .conf and CONKY_WAYLAND_OUTPUT are both inert here). Add -X with the
+    // placement's output so panels land on the right output. Left untouched
+    // when the panel opts out of injection, so the toggle means "UCCC does
+    // not manage this".
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    const PanelPlacement placement = PlacementIO::effective_placement(panel_name, config_path);
+    const PanelPlacement placement =
+        PlacementIO::effective_placement_with_default(panel_name, config_path, "HDMI-A-1");
     if (cfg.get_active_display_server_key() == "wayland" && placement.launch_env &&
         !placement.output.empty()) {
+        args << "-X" << QString::fromStdString(placement.output);
         environment.insert(QStringLiteral("CONKY_WAYLAND_OUTPUT"),
                            QString::fromStdString(placement.output));
     }
@@ -320,6 +322,15 @@ void ConkyManager::stop_panel(const std::string& panel_name) {
 }
 
 void ConkyManager::reload_panel(const std::string& panel_name) {
+    try {
+        if (ConfigManager::instance().get_active_display_server_key() == "wayland") {
+            stop_panel(panel_name);
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            start_panel(panel_name);
+            return;
+        }
+    } catch (...) {
+    }
     try {
         fs::path config_path = Utils::get_conky_config_path(panel_name);
         std::string filename = config_path.filename().string();
@@ -503,6 +514,15 @@ void ConkyManager::verify_panel_state_on_startup() {
                 update_pid(panel, 0);
                 break;
             }
+            // Also match by panel name so panels started under a different
+            // display server (different path prefix) still show as running.
+            std::string running_panel_name =
+                Utils::extract_panel_name_from_path(fs::path(running));
+            if (running_panel_name == panel) {
+                found_running_panels.push_back(panel);
+                update_pid(panel, 0);
+                break;
+            }
         }
     }
 
@@ -556,7 +576,16 @@ std::vector<std::string> ConkyManager::get_running_configs_uncached() {
         std::string line(buffer);
         size_t c_pos = line.find(" -c ");
         if (c_pos != std::string::npos) {
-            std::string path = line.substr(c_pos + 4);
+            std::string after_c = line.substr(c_pos + 4);
+            // Extract just the config path — stop at the next argument
+            // separator (e.g. "-X HDMI-A-1" on Wayland). A config path
+            // itself shouldn't contain spaces, so the first space after
+            // -c marks the end of the path.
+            size_t path_end = after_c.find(' ');
+            if (path_end != std::string::npos) {
+                after_c = after_c.substr(0, path_end);
+            }
+            std::string path = after_c;
             // Trim trailing whitespace and newlines
             size_t end = path.find_last_not_of(" \n\r\t");
             if (end != std::string::npos) {

@@ -1,6 +1,7 @@
 #include "theme_manager.h"
 #include "utils.h"
 #include "config_parser.h"
+#include "conky_manager.h"
 #include <dirent.h>
 #include <fstream>
 #include <algorithm>
@@ -19,96 +20,27 @@ namespace fs = std::filesystem;
 
 static std::atomic<bool> restart_in_progress{false};
 
-// Spawn a process from a space-separated cmdline using fork()+execvp().
-// The child setsid()s and redirects all fds to /dev/null so it doesn't
-// block the parent or inherit stdin/stdout/stderr.
-static void spawn_conky_fork_exec(const std::string& cmdline) {
-    std::vector<std::string> tokens;
-    std::istringstream stream(cmdline);
-    std::string token;
-    while (stream >> token) {
-        tokens.push_back(std::move(token));
-    }
-    if (tokens.empty()) return;
-
-    std::vector<char*> argv;
-    for (auto& t : tokens) {
-        argv.push_back(t.data());
-    }
-    argv.push_back(nullptr);
-
-    pid_t pid = fork();
-    if (pid == 0) {
-        setsid();
-        int fd = open("/dev/null", O_RDWR);
-        if (fd >= 0) {
-            dup2(fd, STDIN_FILENO);
-            dup2(fd, STDOUT_FILENO);
-            dup2(fd, STDERR_FILENO);
-            if (fd > STDERR_FILENO) close(fd);
-        }
-        execvp(argv[0], argv.data());
-        _exit(127);
-    }
-}
-
 static void restart_conky_instances() {
     if (restart_in_progress.exchange(true)) return;
-
-    DIR* dir = opendir("/proc");
-    if (!dir) {
-        restart_in_progress = false;
-        return;
+    try {
+        auto running_configs = ConkyManager::get_running_configs(true);
+        std::vector<std::string> panels;
+        for (const auto& panel : Utils::discover_panels()) {
+            fs::path config_path = Utils::get_conky_config_path(panel);
+            for (const auto& running : running_configs) {
+                fs::path running_path(running);
+                if (fs::absolute(running_path) == fs::absolute(config_path) ||
+                    running_path.filename().string() == config_path.filename().string()) {
+                    panels.push_back(panel);
+                    break;
+                }
+            }
+        }
+        for (const auto& panel : panels) ConkyManager::stop_panel(panel);
+        for (const auto& panel : panels) ConkyManager::start_panel(panel);
+    } catch (...) {
     }
-
-    std::vector<std::string> conky_cmdlines;
-    struct dirent* entry;
-    while ((entry = readdir(dir)) != nullptr) {
-        if (entry->d_type != DT_DIR) continue;
-        const char* dname = entry->d_name;
-        bool is_pid = true;
-        for (const char* p = dname; *p; ++p) {
-            if (!(*p >= '0' && *p <= '9')) { is_pid = false; break; }
-        }
-        if (!is_pid) continue;
-
-        char cmdpath[256];
-        snprintf(cmdpath, sizeof(cmdpath), "/proc/%s/cmdline", dname);
-        FILE* f = fopen(cmdpath, "r");
-        if (!f) continue;
-
-        char buf[4096];
-        size_t n = 0; size_t r;
-        while ((r = fread(buf + n, 1, sizeof(buf) - n - 1, f)) > 0) {
-            n += r;
-            if (n >= sizeof(buf) - 1) break;
-        }
-        fclose(f);
-
-        for (size_t i = 0; i < n; ++i) {
-            if (buf[i] == '\0') buf[i] = ' ';
-        }
-        buf[n] = '\0';
-        std::string cmdline(buf);
-        if (cmdline.find("conky") != std::string::npos) {
-            kill(atoi(dname), SIGTERM);
-            conky_cmdlines.push_back(std::move(cmdline));
-        }
-    }
-    closedir(dir);
-
-    if (conky_cmdlines.empty()) {
-        restart_in_progress = false;
-        return;
-    }
-
-    std::thread([cmdlines = std::move(conky_cmdlines)]() {
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        for (const auto& cl : cmdlines) {
-            spawn_conky_fork_exec(cl);
-        }
-        restart_in_progress = false;
-    }).detach();
+    restart_in_progress = false;
 }
 
 // Static member implementations

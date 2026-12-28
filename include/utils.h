@@ -17,6 +17,12 @@ public:
     static std::vector<std::string> discover_panels();
     static fs::path get_conky_config_path(const std::string& panel_name);
     
+    // Extract the panel name from a config path by stripping all known
+    // display-server prefixes (e.g. "conky-x11-all-media.conf" → "all-media").
+    // Used to match running conky instances against discovered panels across
+    // X11/Wayland server switches, where the absolute paths differ.
+    static std::string extract_panel_name_from_path(const fs::path& config_path);
+    
     // File operations
     static bool file_exists(const fs::path& path);
     static std::string read_file(const fs::path& path);
